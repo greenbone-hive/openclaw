@@ -75,6 +75,7 @@ import {
   DEFAULT_GROUP_HISTORY_LIMIT,
   DM_GROUP_ACCESS_REASON,
   isDangerousNameMatchingEnabled,
+  loadSessionStore,
   logInboundDrop,
   logTypingFailure,
   readStoreAllowFromForDmPolicy,
@@ -85,6 +86,7 @@ import {
   resolveControlCommandGate,
   resolveDefaultGroupPolicy,
   resolveDmGroupAccessWithLists,
+  resolveStorePath,
   warnMissingProviderGroupPolicyFallbackOnce,
   type HistoryEntry,
 } from "./runtime-api.js";
@@ -1429,6 +1431,24 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
           : { triggered: false, stripped: rawText };
         const oncharTriggered = oncharResult.triggered;
         const canDetectMention = Boolean(botUsername) || mentionRegexes.length > 0;
+
+        // Check whether this post is a reply inside a thread where the bot
+        // already has an active session so we can skip the mention requirement.
+        const inActiveThread =
+          kind !== "direct" && Boolean(threadRootId) && !wasMentioned
+            ? (() => {
+                try {
+                  const storePath = core.channel.session.resolveStorePath(cfg.session?.store, {
+                    agentId: route.agentId,
+                  });
+                  const store = loadSessionStore(storePath, { skipCache: false });
+                  return sessionKey in store;
+                } catch {
+                  return false;
+                }
+              })()
+            : false;
+
         const mentionDecision = evaluateMattermostMentionGate({
           kind,
           cfg,
@@ -1443,6 +1463,7 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
           oncharEnabled,
           oncharTriggered,
           canDetectMention,
+          inActiveThread,
         });
         const { shouldRequireMention, shouldBypassMention } = mentionDecision;
 

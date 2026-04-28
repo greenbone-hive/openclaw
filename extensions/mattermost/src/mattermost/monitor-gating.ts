@@ -47,6 +47,13 @@ export type MattermostMentionGateInput = {
   oncharEnabled: boolean;
   oncharTriggered: boolean;
   canDetectMention: boolean;
+  /**
+   * When true, the inbound post is a reply inside a thread where the bot has
+   * already participated (an active session exists for the thread session key).
+   * In this case the mention requirement is bypassed so the conversation can
+   * continue naturally without forcing users to @mention the bot on every reply.
+   */
+  inActiveThread?: boolean;
 };
 
 type MattermostMentionGateDecision = {
@@ -69,10 +76,11 @@ export function evaluateMattermostMentionGate(
       requireMentionOverride: params.requireMentionOverride,
     });
   const shouldBypassMention =
-    params.isControlCommand &&
-    shouldRequireMention &&
-    !params.wasMentioned &&
-    params.commandAuthorized;
+    (params.isControlCommand &&
+      shouldRequireMention &&
+      !params.wasMentioned &&
+      params.commandAuthorized) ||
+    Boolean(params.inActiveThread && params.threadRootId);
   const effectiveWasMentioned =
     params.wasMentioned || shouldBypassMention || params.oncharTriggered;
   if (
