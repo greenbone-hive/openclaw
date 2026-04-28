@@ -45,6 +45,8 @@ export {
   isRequestBodyLimitError,
   readRequestBodyWithLimit,
 } from "openclaw/plugin-sdk/webhook-ingress";
+export { loadSessionStore } from "openclaw/plugin-sdk/session-store-runtime";
+export { resolveStorePath } from "openclaw/plugin-sdk/config-runtime";
 export {
   isTrustedProxyAddress,
   parseStrictPositiveInteger,
