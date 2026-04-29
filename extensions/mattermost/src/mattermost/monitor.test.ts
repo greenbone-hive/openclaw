@@ -494,7 +494,11 @@ describe("resolveMattermostEffectiveReplyToId", () => {
     ).toBe("thread-root-456");
   });
 
-  it("suppresses existing thread roots when replyToMode is off", () => {
+  it("follows existing thread roots even when replyToMode is off", () => {
+    // replyToMode:off only suppresses *starting* new threads for top-level
+    // messages. If the inbound post is already inside a thread (threadRootId
+    // present), the bot must reply into that thread so the conversation stays
+    // coherent and the bypass-mention logic can work correctly.
     expect(
       resolveMattermostEffectiveReplyToId({
         kind: "channel",
@@ -502,7 +506,7 @@ describe("resolveMattermostEffectiveReplyToId", () => {
         replyToMode: "off",
         threadRootId: "thread-root-456",
       }),
-    ).toBeUndefined();
+    ).toBe("thread-root-456");
   });
 
   it("starts a thread for top-level channel messages when replyToMode is all", () => {
@@ -579,7 +583,10 @@ describe("resolveMattermostThreadSessionContext", () => {
     });
   });
 
-  it("keeps threaded messages top-level when replyToMode is off", () => {
+  it("forks session into thread even when replyToMode is off (existing thread)", () => {
+    // replyToMode:off only prevents starting *new* threads for top-level posts.
+    // Replies into an existing thread (threadRootId present) must always be
+    // routed into the thread session so bypass-mention and reply delivery work.
     expect(
       resolveMattermostThreadSessionContext({
         baseSessionKey: "agent:main:mattermost:default:chan-1",
@@ -589,9 +596,9 @@ describe("resolveMattermostThreadSessionContext", () => {
         threadRootId: "root-456",
       }),
     ).toEqual({
-      effectiveReplyToId: undefined,
-      sessionKey: "agent:main:mattermost:default:chan-1",
-      parentSessionKey: undefined,
+      effectiveReplyToId: "root-456",
+      sessionKey: "agent:main:mattermost:default:chan-1:thread:root-456",
+      parentSessionKey: "agent:main:mattermost:default:chan-1",
     });
   });
 
