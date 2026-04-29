@@ -395,7 +395,11 @@ export function resolveMattermostEffectiveReplyToId(params: {
     return undefined;
   }
   const threadRootId = normalizeOptionalString(params.threadRootId);
-  if (threadRootId && params.replyToMode !== "off") {
+  if (threadRootId) {
+    // Always follow an existing thread regardless of replyToMode.
+    // replyToMode only controls whether to START new threads for top-level
+    // messages; once a conversation is in a thread the bot must reply there
+    // so replies stay coherent and the bypass-mention logic works correctly.
     return threadRootId;
   }
   const postId = normalizeOptionalString(params.postId);
