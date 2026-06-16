@@ -84,6 +84,7 @@ import {
   DEFAULT_GROUP_HISTORY_LIMIT,
   DM_GROUP_ACCESS_REASON,
   isDangerousNameMatchingEnabled,
+  loadSessionStore,
   logInboundDrop,
   logTypingFailure,
   readStoreAllowFromForDmPolicy,
@@ -94,6 +95,7 @@ import {
   resolveControlCommandGate,
   resolveDefaultGroupPolicy,
   resolveDmGroupAccessWithLists,
+  resolveStorePath,
   warnMissingProviderGroupPolicyFallbackOnce,
   type HistoryEntry,
 } from "./runtime-api.js";
@@ -398,7 +400,11 @@ export function resolveMattermostEffectiveReplyToId(params: {
     return undefined;
   }
   const threadRootId = normalizeOptionalString(params.threadRootId);
-  if (threadRootId && params.replyToMode !== "off") {
+  if (threadRootId) {
+    // Always follow an existing thread regardless of replyToMode.
+    // replyToMode only controls whether to START new threads for top-level
+    // messages; once a conversation is in a thread the bot must reply there
+    // so replies stay coherent and the bypass-mention logic works correctly.
     return threadRootId;
   }
   const postId = normalizeOptionalString(params.postId);
@@ -1470,6 +1476,24 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
           : { triggered: false, stripped: rawText };
         const oncharTriggered = oncharResult.triggered;
         const canDetectMention = Boolean(botUsername) || mentionRegexes.length > 0;
+
+        // Check whether this post is a reply inside a thread where the bot
+        // already has an active session so we can skip the mention requirement.
+        const inActiveThread =
+          kind !== "direct" && Boolean(threadRootId) && !wasMentioned
+            ? (() => {
+                try {
+                  const storePath = core.channel.session.resolveStorePath(cfg.session?.store, {
+                    agentId: route.agentId,
+                  });
+                  const store = loadSessionStore(storePath, { skipCache: false });
+                  return sessionKey in store;
+                } catch {
+                  return false;
+                }
+              })()
+            : false;
+
         const mentionDecision = evaluateMattermostMentionGate({
           kind,
           cfg,
@@ -1484,6 +1508,7 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
           oncharEnabled,
           oncharTriggered,
           canDetectMention,
+          inActiveThread,
         });
         const { shouldRequireMention, shouldBypassMention } = mentionDecision;
 
