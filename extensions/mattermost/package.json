@@ -1,6 +1,6 @@
 {
   "name": "@greenbone-hive/openclaw-mattermost",
-  "version": "2026.11.8-greenbone.2",
+  "version": "2026.11.8-greenbone.3",
   "description": "Big Bumble Mattermost boundary fork; private preparation build",
   "repository": {
     "type": "git",

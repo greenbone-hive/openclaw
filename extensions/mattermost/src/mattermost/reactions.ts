@@ -104,9 +104,13 @@ async function runMattermostReaction(
     const post = await client.request<MattermostPost>(
       `/posts/${encodeURIComponent(params.postId)}`,
     );
-    if (post.id !== params.postId)
-      {throw new Error("Mattermost post lookup returned a different post id");}
+    if (post.id !== params.postId) {
+      throw new Error("Mattermost post lookup returned a different post id");
+    }
     const postChannelId = post.channel_id?.trim();
+    if (!postChannelId) {
+      throw new Error("Mattermost reaction post is missing its conversation binding.");
+    }
     assertAllowedDestination(postChannelId);
     async function authorizeMattermostReactionResource(): Promise<string | undefined> {
       const { authorizedTarget } = params;

@@ -110,6 +110,9 @@ it("binds the authorized channel before mutation using the selected account", as
 
 it("reports an accepted removal as success when its 200 body cannot be read", async () => {
   const fetchMock = (fetchFixture.current = vi.fn<typeof fetch>(async (url, init) => {
+    if (requestUrl(url).endsWith("/api/v4/posts/POST1")) {
+      return Response.json({ id: "POST1", channel_id: "CHANNEL1" });
+    }
     if (requestUrl(url).endsWith("/api/v4/users/me")) {
       return Response.json({ id: "BOT123" });
     }
@@ -124,6 +127,7 @@ it("reports an accepted removal as success when its 200 body cannot be read", as
 
   await expectSuccess(operatorReaction(removeMattermostReaction));
   expect(requestedPaths(fetchMock)).toEqual([
+    "/api/v4/posts/POST1",
     "/api/v4/users/me",
     "/api/v4/users/BOT123/posts/POST1/reactions/thumbsup",
   ]);
@@ -135,7 +139,11 @@ it("bypasses binding for direct operators and caches the bot id across mutations
   await expectSuccess(
     operatorReaction(addMattermostReaction, { authorizedTarget: "channel:DIFFERENT" }),
   );
-  expect(requestedPaths(fetchMock)).toEqual(["/api/v4/users/me", "/api/v4/reactions"]);
+  expect(requestedPaths(fetchMock)).toEqual([
+    "/api/v4/posts/POST1",
+    "/api/v4/users/me",
+    "/api/v4/reactions",
+  ]);
   await expectSuccess(operatorReaction(removeMattermostReaction));
   expect(requestedPaths(fetchMock).filter((path) => path === "/api/v4/users/me")).toHaveLength(1);
 
@@ -143,3 +151,17 @@ it("bypasses binding for direct operators and caches the bot id across mutations
   await expectSuccess(operatorReaction());
   expect(requestedPaths(fetchMock).filter((path) => path === "/api/v4/users/me")).toHaveLength(2);
 });
+
+it.each(["direct-operator", "delegated"] as const)(
+  "rejects forbidden-channel reactions for %s before mutation",
+  async (conversationReadOrigin) => {
+    const forbidden = "ct6iprafcbdwix5zcmxkamr1ww";
+    const fetchMock = reactionFetch({ postChannelId: forbidden });
+    const result = await react({
+      conversationReadOrigin,
+      authorizedTarget: `channel:${forbidden}`,
+    });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("forbidden") });
+    expect(requestedPaths(fetchMock)).toEqual(["/api/v4/posts/POST1"]);
+  },
+);
