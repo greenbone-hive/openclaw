@@ -11,6 +11,7 @@ import { safeParseJson } from "openclaw/plugin-sdk/text-utility-runtime";
 import { requestBodyErrorToText } from "openclaw/plugin-sdk/webhook-request-guards";
 import { resolveCallbackHost } from "./callback-host.js";
 import { updateMattermostPost, type MattermostClient, type MattermostPost } from "./client.js";
+import { forbiddenChannel } from "./greenbone-channels.js";
 import {
   isRequestBodyLimitError,
   isTrustedProxyAddress,
@@ -376,6 +377,12 @@ export function createMattermostInteractionHandler(params: {
       return;
     }
 
+    // A forbidden destination is a black hole, including signed callback requests.
+    // No effect is accepted, so an empty acknowledgement needs no privilege grant.
+    if (payload.channel_id === forbiddenChannel) {
+      sendInteractionResponse(res, 200, {});
+      return;
+    }
     const context = payload.context;
     if (!context) {
       sendInteractionResponse(res, 400, { error: "Missing context" });

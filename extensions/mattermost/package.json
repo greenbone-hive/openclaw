@@ -1,7 +1,7 @@
 {
-  "name": "@openclaw/mattermost",
-  "version": "2026.11.8",
-  "description": "OpenClaw Mattermost channel plugin",
+  "name": "@greenbone-hive/openclaw-mattermost",
+  "version": "2026.11.8-greenbone.2",
+  "description": "Big Bumble Mattermost boundary fork; private preparation build",
   "repository": {
     "type": "git",
     "url": "https://github.com/openclaw/openclaw"
@@ -90,8 +90,7 @@
       }
     },
     "install": {
-      "clawhubSpec": "clawhub:@openclaw/mattermost",
-      "npmSpec": "@openclaw/mattermost",
+      "npmSpec": "@greenbone-hive/openclaw-mattermost",
       "defaultChoice": "npm",
       "minHostVersion": ">=2026.6.9",
       "allowInvalidConfigRecovery": true
@@ -104,8 +103,9 @@
       "bundledDist": false
     },
     "release": {
-      "publishToClawHub": true,
-      "publishToNpm": true
+      "publishToClawHub": false,
+      "publishToNpm": false
     }
-  }
+  },
+  "private": true
 }

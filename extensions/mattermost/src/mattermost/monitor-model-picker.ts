@@ -73,6 +73,7 @@ export function createMattermostModelPickerInteractionHandler(
       readStoreAllowFrom: pairing.readAllowFromStore,
       allowTextCommands,
       hasControlCommand: core.channel.text.hasControlCommand(pickerCommandText, cfg),
+      commandText: pickerCommandText,
     });
     if (!auth.ok) {
       if (auth.denyReason === "dm-pairing") {
