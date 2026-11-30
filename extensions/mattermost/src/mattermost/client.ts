@@ -30,6 +30,7 @@ import {
 } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { z } from "zod";
 import type { MattermostAccountConfig } from "../types.js";
+import { assertAllowedDestination, forbiddenChannel } from "./greenbone-channels.js";
 
 const MATTERMOST_ERROR_BODY_LIMIT_BYTES = 8 * 1024;
 const MATTERMOST_REQUEST_TIMEOUT_MS = 30_000;
@@ -387,6 +388,7 @@ export async function sendMattermostTyping(
   client: MattermostClient,
   params: { channelId: string; parentId?: string },
 ): Promise<void> {
+  assertAllowedDestination(params.channelId);
   const payload: Record<string, string> = {
     channel_id: params.channelId,
   };
@@ -505,6 +507,8 @@ export async function createMattermostPost(
     props?: Record<string, unknown>;
   },
 ): Promise<MattermostPost> {
+  if (params.channelId === forbiddenChannel)
+    {throw new Error("Mattermost destination permanently forbidden by operator policy");}
   const payload: Record<string, unknown> = {
     channel_id: params.channelId,
     message: params.message,
@@ -554,6 +558,12 @@ export async function updateMattermostPost(
     props?: Record<string, unknown>;
   },
 ): Promise<MattermostPost> {
+  const boundaryPost = MattermostPostSchema.parse(
+    await client.request<unknown>(`/posts/${encodeURIComponent(postId)}`),
+  );
+  if (boundaryPost.id !== postId)
+    {throw new Error("Mattermost post lookup returned a different post id");}
+  assertAllowedDestination(boundaryPost.channel_id);
   const payload: Record<string, unknown> = { id: postId };
   if (params.message !== undefined) {
     payload.message = params.message;
@@ -562,11 +572,7 @@ export async function updateMattermostPost(
     payload.props = params.props;
   } else if (params.message !== undefined && /\B@(channel|all|here)\b/i.test(params.message)) {
     // PatchPost's mention suppression replaces omitted props with its own map.
-    const current = MattermostPostSchema.parse(await client.request<unknown>(`/posts/${postId}`));
-    if (current.id !== postId) {
-      throw new Error("Mattermost post lookup returned a different post id");
-    }
-    payload.props = current.props ?? {};
+    payload.props = boundaryPost.props ?? {};
   }
   return await client.request<MattermostPost>(`/posts/${postId}/patch`, {
     method: "PUT",
@@ -578,6 +584,12 @@ export async function deleteMattermostPost(
   client: MattermostClient,
   postId: string,
 ): Promise<void> {
+  const boundaryPost = MattermostPostSchema.parse(
+    await client.request<unknown>(`/posts/${encodeURIComponent(postId)}`),
+  );
+  if (boundaryPost.id !== postId)
+    {throw new Error("Mattermost post lookup returned a different post id");}
+  assertAllowedDestination(boundaryPost.channel_id);
   await client.request<void>(`/posts/${postId}`, {
     method: "DELETE",
     discardResponse: true,
@@ -593,6 +605,7 @@ export async function uploadMattermostFile(
     contentType?: string;
   },
 ): Promise<MattermostFileInfo> {
+  assertAllowedDestination(params.channelId);
   const form = new FormData();
   const fileName = normalizeOptionalString(params.fileName) ?? "upload";
   const blob = new Blob([bufferToBlobPart(params.buffer)], { type: params.contentType });

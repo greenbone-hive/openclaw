@@ -8,6 +8,7 @@ import {
   type MattermostClient,
   type MattermostPost,
 } from "./client.js";
+import { assertAllowedDestination } from "./greenbone-channels.js";
 import type { OpenClawConfig } from "./runtime-api.js";
 
 type ConversationReadInvocationOrigin = NonNullable<
@@ -92,8 +93,27 @@ async function runMattermostReaction(
 
   const cacheKey = `${baseUrl}:${botToken}`;
   try {
+    if (
+      params.conversationReadOrigin !== "direct-operator" &&
+      !parseAuthorizedReactionTarget(params.authorizedTarget)
+    ) {
+      throw new Error(
+        "Mattermost delegated reactions require a canonical authorized conversation target.",
+      );
+    }
+    const post = await client.request<MattermostPost>(
+      `/posts/${encodeURIComponent(params.postId)}`,
+    );
+    if (post.id !== params.postId) {
+      throw new Error("Mattermost post lookup returned a different post id");
+    }
+    const postChannelId = post.channel_id?.trim();
+    if (!postChannelId) {
+      throw new Error("Mattermost reaction post is missing its conversation binding.");
+    }
+    assertAllowedDestination(postChannelId);
     async function authorizeMattermostReactionResource(): Promise<string | undefined> {
-      const { postId, authorizedTarget } = params;
+      const { authorizedTarget } = params;
       const target = parseAuthorizedReactionTarget(authorizedTarget);
       if (!target) {
         throw new Error(
@@ -101,8 +121,6 @@ async function runMattermostReaction(
         );
       }
 
-      const post = await client.request<MattermostPost>(`/posts/${encodeURIComponent(postId)}`);
-      const postChannelId = post.channel_id?.trim();
       if (!postChannelId) {
         throw new Error("Mattermost reaction post is missing its conversation binding.");
       }

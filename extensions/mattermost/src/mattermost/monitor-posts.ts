@@ -21,7 +21,8 @@ import {
   normalizeTrimmedStringList,
   uniqueStrings,
 } from "openclaw/plugin-sdk/string-coerce-runtime";
-import { MattermostPostSchema } from "./client.js";
+import { MattermostPostSchema, createMattermostPost } from "./client.js";
+import { forbiddenChannel, adminRequiredMessage } from "./greenbone-boundary.js";
 import { normalizeMattermostAllowEntry } from "./ingress-identity.js";
 import {
   formatMattermostDirectMessageDropLog,
@@ -78,6 +79,7 @@ export function createMattermostPostHandler(monitor: MattermostMonitorContext) {
     messageIds?: string[],
   ) => {
     const channelId = post.channel_id ?? payload.data?.channel_id ?? payload.broadcast?.channel_id;
+    if (channelId === forbiddenChannel) {return;}
     if (!channelId) {
       monitor.logVerboseMessage("mattermost: drop post (missing channel id)");
       return;
@@ -181,6 +183,7 @@ export function createMattermostPostHandler(monitor: MattermostMonitorContext) {
       readStoreAllowFrom: pairing.readAllowFromStore,
       allowTextCommands,
       hasControlCommand: isControlCommand,
+      commandText: commandBody,
       eventKind: "message",
       mayPair: true,
       contextBinding: {
@@ -191,6 +194,15 @@ export function createMattermostPostHandler(monitor: MattermostMonitorContext) {
         inboundEventKind: "user_request",
       },
     });
+    if (accessDecision.adminRequired) {
+      await createMattermostPost(monitor.client, {
+        channelId,
+        rootId: post.root_id || post.id,
+        message: adminRequiredMessage,
+      });
+      monitor.statusSink?.({ lastOutboundAt: Date.now() });
+      return;
+    }
     const commandAuthorized = accessDecision.commandAccess.authorized;
 
     if (accessDecision.ingress.decision !== "allow") {

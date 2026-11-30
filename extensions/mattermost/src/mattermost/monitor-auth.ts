@@ -11,6 +11,7 @@ import { uniqueStrings } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { getMattermostRuntime } from "../runtime.js";
 import type { ResolvedMattermostAccount } from "./accounts.js";
 import type { MattermostChannel } from "./client.js";
+import { adminChannel, isAllowedChannel, requiresAdminChannel } from "./greenbone-boundary.js";
 import { mattermostIngressIdentity, normalizeMattermostAllowEntry } from "./ingress-identity.js";
 import type { ChatType, OpenClawConfig } from "./runtime-api.js";
 import { isDangerousNameMatchingEnabled, resolveAllowlistMatchSimple } from "./runtime-api.js";
@@ -90,6 +91,7 @@ export async function resolveMattermostMonitorInboundAccess(params: {
   readStoreAllowFrom?: () => Promise<Array<string | number>>;
   allowTextCommands: boolean;
   hasControlCommand: boolean;
+  commandText?: string;
   eventKind?: ChannelIngressEventInput["kind"];
   mayPair?: boolean;
   contextBinding?: ChannelIngressContextBinding;
@@ -113,7 +115,7 @@ export async function resolveMattermostMonitorInboundAccess(params: {
   const readStoreAllowFrom =
     params.readStoreAllowFrom ??
     (storeAllowFrom != null ? async () => [...storeAllowFrom] : undefined);
-  return await getMattermostRuntime().channel.inbound.ingress.resolveStable({
+  const decision = await getMattermostRuntime().channel.inbound.ingress.resolveStable({
     channelId: "mattermost",
     accountId: account.accountId,
     contextBinding: params.contextBinding,
@@ -149,6 +151,31 @@ export async function resolveMattermostMonitorInboundAccess(params: {
       directGroupAllowFrom: kind === "direct" ? "effective" : "none",
     },
   });
+  const allowedChannel = isAllowedChannel(cfg, account.accountId, channelId, kind);
+  const adminRequired =
+    allowedChannel &&
+    channelId !== adminChannel &&
+    decision.ingress.decision === "allow" &&
+    decision.commandAccess.authorized &&
+    hasControlCommand &&
+    requiresAdminChannel(params.commandText, cfg);
+  if (!allowedChannel || adminRequired)
+    {return {
+      ...decision,
+      ingress: {
+        ...decision.ingress,
+        decision: "block" as const,
+        admission: "drop" as const,
+        reasonCode: "group_policy_disabled" as const,
+      },
+      commandAccess: {
+        ...decision.commandAccess,
+        authorized: false,
+        shouldBlockControlCommand: true,
+      },
+      adminRequired,
+    };}
+  return { ...decision, adminRequired: false };
 }
 
 /** Live and recovered history share the same trigger-versus-visibility policy. */
@@ -215,6 +242,7 @@ export async function authorizeMattermostCommandInvocation(params: {
   readStoreAllowFrom?: () => Promise<Array<string | number>>;
   allowTextCommands: boolean;
   hasControlCommand: boolean;
+  commandText?: string;
 }) {
   const {
     account,
@@ -264,6 +292,7 @@ export async function authorizeMattermostCommandInvocation(params: {
     readStoreAllowFrom,
     allowTextCommands,
     hasControlCommand,
+    commandText: params.commandText,
     eventKind: "native-command",
     mayPair: true,
   });

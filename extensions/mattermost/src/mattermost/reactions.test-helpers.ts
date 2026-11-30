@@ -40,8 +40,11 @@ export function createMattermostReactionFetchMock(params: {
 
   return vi.fn<typeof fetch>(async (url, init) => {
     const urlText = requestUrl(url);
-    if (params.postChannelId !== undefined && urlText.endsWith(`/api/v4/posts/${params.postId}`)) {
-      return Response.json({ id: params.postId, channel_id: params.postChannelId });
+    if (urlText.endsWith(`/api/v4/posts/${params.postId}`)) {
+      return Response.json({
+        id: params.postId,
+        channel_id: params.postChannelId === undefined ? "CHANNEL1" : params.postChannelId,
+      });
     }
     if (urlText.endsWith("/api/v4/users/me")) {
       return Response.json({ id: userId });
